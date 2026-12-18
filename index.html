@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAP Alert - Sign up</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px 16px; color: #1d1d1f; background: #f6f7f9; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p.lead { color: #555; margin: 0 0 20px; }
+  fieldset { border: 1px solid #ddd; border-radius: 10px; padding: 12px 16px 16px; margin: 0 0 16px; background: #fff; }
+  legend { font-weight: 600; padding: 0 6px; }
+  label { display: block; margin: 10px 0 4px; font-size: 14px; }
+  select, input[type=number] { width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .check label { margin: 0; }
+  button { width: 100%; padding: 12px; font-size: 16px; border: 0; border-radius: 8px; background: #1a5fb4; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  #status { margin-top: 14px; font-size: 15px; }
+  .error { color: #b00020; } .ok { color: #1b7f3b; }
+</style>
+</head>
+<body>
+<h1>GRAP Alert</h1>
+<p class="lead">Smog orders, translated for you. Answer a few questions and we'll message you on Telegram only when an order affects you.</p>
+
+<form id="form">
+  <fieldset>
+    <legend>Your vehicle</legend>
+    <label for="vehicle_type">Vehicle type</label>
+    <select id="vehicle_type">
+      <option value="">I don't have a vehicle</option>
+      <option value="car">Car</option>
+      <option value="two_wheeler">Two-wheeler</option>
+      <option value="commercial">Commercial vehicle (truck, LCV)</option>
+    </select>
+    <label for="vehicle_fuel">Fuel</label>
+    <select id="vehicle_fuel">
+      <option value="">-</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option>
+      <option value="cng">CNG</option><option value="electric">Electric</option>
+    </select>
+    <label for="vehicle_norm">Emission norm (on your RC)</label>
+    <select id="vehicle_norm">
+      <option value="">-</option><option value="BS-III">BS-III</option><option value="BS-IV">BS-IV</option><option value="BS-VI">BS-VI</option>
+    </select>
+    <label for="vehicle_registration">Registered in</label>
+    <select id="vehicle_registration">
+      <option value="">-</option><option value="delhi">Delhi</option>
+      <option value="ncr">NCR outside Delhi (Noida, Gurugram, Ghaziabad...)</option>
+      <option value="outside_ncr">Outside NCR</option>
+    </select>
+  </fieldset>
+
+  <fieldset>
+    <legend>Family</legend>
+    <label for="child_class">Child's school class (0 = nursery; leave empty if none)</label>
+    <input type="number" id="child_class" min="0" max="12">
+  </fieldset>
+
+  <fieldset>
+    <legend>Work</legend>
+    <div class="check"><input type="checkbox" id="has_construction"><label for="has_construction">I run or work on a construction site</label></div>
+    <div class="check"><input type="checkbox" id="uses_dg_set"><label for="uses_dg_set">I use a diesel generator (DG set)</label></div>
+  </fieldset>
+
+  <button type="submit" id="submit">Turn on my alerts</button>
+  <div id="status"></div>
+</form>
+
+<script>
+  // PASTE your API Lambda's Function URL here (no slash at the end)
+  const API_URL = "https://YOUR-FUNCTION-URL.lambda-url.REGION.on.aws";
+
+  // The Telegram bot's link puts chat_id and sig in the page address
+  const params = new URLSearchParams(location.search);
+  const chatId = params.get("chat_id");
+  const sig = params.get("sig");
+  const statusBox = document.getElementById("status");
+  const button = document.getElementById("submit");
+
+  function show(message, kind) {
+    statusBox.textContent = message;
+    statusBox.className = kind;
+  }
+
+  if (!chatId || !sig) {
+    show("Open this page from the link our Telegram bot sends you after you press /start.", "error");
+    button.disabled = true;
+  }
+
+  document.getElementById("form").addEventListener("submit", async (event) => {
+    event.preventDefault();  // stop the browser reloading the page
+    const value = (id) => document.getElementById(id).value;
+    const childClass = value("child_class");
+    if (childClass !== "" && (Number(childClass) < 0 || Number(childClass) > 12)) {
+      show("Class must be between 0 and 12.", "error");
+      return;
+    }
+    const profile = {
+      chat_id: chatId, sig: sig,
+      vehicle_type: value("vehicle_type"),
+      vehicle_fuel: value("vehicle_fuel"),
+      vehicle_norm: value("vehicle_norm"),
+      vehicle_registration: value("vehicle_registration"),
+      child_class: childClass,
+      has_construction: document.getElementById("has_construction").checked,
+      uses_dg_set: document.getElementById("uses_dg_set").checked,
+    };
+    button.disabled = true;
+    show("Saving...", "");
+    try {
+      const response = await fetch(API_URL + "/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      const data = await response.json();
+      if (response.ok) show("Done! Check Telegram for a confirmation message.", "ok");
+      else show(data.error || "Something went wrong.", "error");
+    } catch (error) {
+      show("Couldn't reach the server. Check your connection and try again.", "error");
+    }
+    button.disabled = false;
+  });
+</script>
+</body>
+</html>
